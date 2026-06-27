@@ -39,7 +39,7 @@ class DSUServer {
     Function eq = const ListEquality().equals;
 
     if (eq(type, Message.TYPE_VERSION)) {
-      return; // ignore
+      this.sendVersionResponse(address, port);
     } else if (eq(type, Message.TYPE_PORTS)) {
       this.incomingPortRequest(message, address, port);
     } else if (eq(type, Message.TYPE_DATA)) {
@@ -47,6 +47,15 @@ class DSUServer {
     } else {
       print("[udp] Unknown message type: " + (type.toString()));
     }
+  }
+
+  sendVersionResponse(InternetAddress address, int port) {
+    Uint8List data = Uint8List.fromList([
+      0xE9, 0x03, // max_protocol_version = 1001 (little-endian)
+      0x00, 0x00, // padding
+    ]);
+    Uint8List message = Message().make(Message.TYPE_VERSION, data);
+    socket.send(message, Endpoint.unicast(address, port: Port(port)));
   }
 
   incomingPortRequest(
@@ -69,21 +78,17 @@ class DSUServer {
     InternetAddress address,
     int port,
   ) async {
-    var flags = message[24];
-    var regId = message[25];
-
-    if (flags == 0 && regId == 0) {
-      if (!clients.containsKey(address)) {
-        print(
-          "[udp] Client connected: " +
-              address.toString() +
-              " on port " +
-              port.toString(),
-        );
-      }
-
-      clients[address] = port;
+    // Register any client that sends a PadDataRequest
+    if (!clients.containsKey(address)) {
+      print(
+        "[udp] Client connected: " +
+            address.toString() +
+            " on port " +
+            port.toString(),
+      );
     }
+
+    clients[address] = port;
   }
 
   absToButton(value) {
@@ -99,8 +104,8 @@ class DSUServer {
       Uint8List data = Uint8List.fromList([
         index, // pad id
         0x02, // state (connected)
-        device.model, // model (generic)
-        0x01, // Connection type USB
+        device.model, // model
+        0x02, // Connection type Bluetooth
         device.mac[0], device.mac[1], device.mac[2], // Mac part 1
         device.mac[3], device.mac[4], device.mac[5], // Mac part 2
         0x05, // Battery (full)
